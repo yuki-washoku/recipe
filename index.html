@@ -6683,6 +6683,7 @@ async function applyFeedItem(it){
       if(typeof item.reading === 'string') patched.reading = item.reading;
       if(typeof item.newTitle === 'string' && item.newTitle.trim()) patched.title = item.newTitle;
       if(item.en){ const en = normalizeEn(item.en); if(en) patched.en = en; }
+    if(item.photos){ const ph = mergeDeliveredPhotos(target.photos, item.photos, item.replacePhotos); if(ph) patched.photos = ph; }
       try{ await saveRecipe(patched); n++; }catch(e){}
     }
     await markFeedDone(it.file);
@@ -6761,6 +6762,24 @@ async function autoApplyFeed(){
       render();
     }
   }catch(e){ /* offline or nothing published: nothing to say */ }
+}
+
+// Photos delivered with an update code. They are already compressed to the
+// app's own budget before publishing, so they are taken as they come; the
+// guard here is only against a code that would not fit a Firestore document.
+function mergeDeliveredPhotos(existing, incoming, replace){
+  if(!Array.isArray(incoming) || !incoming.length) return null;
+  const clean = incoming.filter(x => typeof x === 'string' && x.startsWith('data:image/'));
+  if(!clean.length) return null;
+  const base = replace ? [] : (Array.isArray(existing) ? existing.slice() : []);
+  const out = base.slice();
+  for(const p of clean){
+    if(out.length >= MAX_PHOTOS) break;
+    if(out.includes(p)) continue;           // taking the same batch twice adds nothing
+    if(photosSize(out) + p.length > PHOTO_BUDGET) break;
+    out.push(p);
+  }
+  return out.length === base.length ? null : out;
 }
 
 function decodeImportCode(code){
@@ -6884,6 +6903,7 @@ async function applyUpdateCode(items, status, opts){
     if(typeof it.reading === 'string') patched.reading = it.reading;
     if(typeof it.newTitle === 'string' && it.newTitle.trim()) patched.title = it.newTitle;
     if(it.en){ const en = normalizeEn(it.en); if(en) patched.en = en; }
+    if(it.photos){ const ph = mergeDeliveredPhotos(target.photos, it.photos, it.replacePhotos); if(ph) patched.photos = ph; }
 
     try{
       await saveRecipe(patched);
