@@ -306,6 +306,10 @@ button:disabled{ opacity:.5; cursor:not-allowed; }
   padding:12px 0; border-top:1px dashed var(--line);
 }
 .feed-item .btn-secondary{ flex:0 0 auto; }
+.feed-elsewhere{ opacity:.62; }
+.feed-addr{
+  font-size:11px; font-weight:700; color:var(--clay); margin:3px 0 0;
+}
 .feed-done{
   font-size:11px; font-weight:600; color:var(--sage);
   border:1px solid var(--sage); border-radius:999px; padding:1px 7px; margin-left:4px;
@@ -6198,13 +6202,21 @@ function wireFeed(){
     if(!items.length){ list.innerHTML = '<p class="tip">今は配信されているものがありません。</p>'; return; }
     list.innerHTML = items.map((it,i)=>{
       const isDone = done.includes(it.file);
-      return `<div class="feed-item">
+      const want = feedNotebook(it);
+      const here = feedBelongsHere(it);
+      const addr = want
+        ? (here ? '' : `<div class="feed-addr">別のレシピ帳あて：${esc(want)}</div>`)
+        : '<div class="feed-addr">宛先のレシピ帳が指定されていません</div>';
+      return `<div class="feed-item${here?'':' feed-elsewhere'}">
         <div style="flex:1; min-width:0">
           <div style="font-weight:600">${esc(it.label||it.file)}${isDone?' <span class="feed-done">受取済</span>':''}</div>
+          ${addr}
           ${it.note ? `<div class="tip" style="margin:2px 0 0">${esc(it.note)}</div>` : ''}
           ${it.count ? `<div class="tip" style="margin:2px 0 0">${esc(String(it.count))}件${it.date?' ・ '+esc(it.date):''}</div>` : ''}
         </div>
-        <button class="btn-secondary feed-get" data-i="${i}">${isDone?'もう一度受け取る':'受け取る'}</button>
+        <button class="btn-secondary feed-get" data-i="${i}">${
+          here ? (isDone?'もう一度受け取る':'受け取る') : 'ここに受け取る'
+        }</button>
       </div>`;
     }).join('');
 
@@ -6249,7 +6261,7 @@ function wireFeed(){
       });
       if(!r.pending){
         status.style.color = 'var(--sage)';
-        status.textContent = 'すべて受け取り済みです。新しい配信はありません。';
+        status.textContent = `「${hereNotebookName()||'このレシピ帳'}」あての新しい配信はありません。`;
       }else if(r.failed.length){
         state.banner = { type:'info',
           text:`${r.entries}件を登録しました。${r.failed.length}件は受け取れませんでした（${esc(r.failed.join('、'))}）。` };
@@ -6722,10 +6734,27 @@ async function applyFeedItem(it){
 
 // Take everything not taken yet, oldest entry last so earlier batches land
 // first: the English texts and the relink both need their recipes present.
+// Which notebook a delivery belongs in. A delivery used to land in whichever
+// notebook happened to be open, so opening another one would pull every past
+// delivery into it. An entry now names its notebook, and one that names none
+// is never taken automatically - a forgotten label shows up as a row to press
+// rather than as recipes in the wrong book.
+function feedNotebook(it){
+  return (it && typeof it.notebook === 'string') ? it.notebook.trim() : '';
+}
+function hereNotebookName(){
+  const nb = currentNotebook();
+  return (nb && typeof nb.name === 'string') ? nb.name.trim() : '';
+}
+function feedBelongsHere(it){
+  const want = feedNotebook(it);
+  return want ? want === hereNotebookName() : false;
+}
+
 async function applyAllFeed(onStep){
   const feed = await loadFeed();
   const done = feedDone();
-  const pending = feed.filter(it => !done.includes(it.file)).reverse();
+  const pending = feed.filter(it => !done.includes(it.file) && feedBelongsHere(it)).reverse();
   let files = 0, entries = 0;
   const failed = [];
   for(const it of pending){
