@@ -6696,6 +6696,7 @@ async function applyFeedItem(it){
       if(typeof item.newTitle === 'string' && item.newTitle.trim()) patched.title = item.newTitle;
       if(item.en){ const en = normalizeEn(item.en); if(en) patched.en = en; }
     if(item.photos){ const ph = mergeDeliveredPhotos(target.photos, item.photos, item.replacePhotos); if(ph) patched.photos = ph; }
+    applyDeliveredBody(patched, item);
       try{ await saveRecipe(patched); n++; }catch(e){}
     }
     await markFeedDone(it.file);
@@ -6739,6 +6740,30 @@ async function applyFeedItem(it){
 // delivery into it. An entry now names its notebook, and one that names none
 // is never taken automatically - a forgotten label shows up as a row to press
 // rather than as recipes in the wrong book.
+// Replace the body of a recipe from an update code. Only the fields the code
+// actually carries are touched, so a code that corrects one thing cannot wipe
+// the photos or the English text that someone added since.
+function applyDeliveredBody(patched, it){
+  let changed = false;
+  if(typeof it.servings === 'string'){ patched.servings = it.servings; changed = true; }
+  if(typeof it.notes === 'string'){ patched.notes = it.notes; changed = true; }
+  if(Array.isArray(it.tags)){
+    patched.tags = it.tags.filter(t => typeof t === 'string'); changed = true;
+  }
+  if(Array.isArray(it.ingredients)){
+    patched.ingredients = it.ingredients
+      .filter(x => x && typeof x === 'object')
+      .map(x => ({ name: String(x.name||''), amount: String(x.amount||'') }))
+      .filter(x => x.name || x.amount);
+    changed = true;
+  }
+  if(Array.isArray(it.steps)){
+    patched.steps = it.steps.filter(x => typeof x === 'string' && x.trim());
+    changed = true;
+  }
+  return changed;
+}
+
 function feedNotebook(it){
   return (it && typeof it.notebook === 'string') ? it.notebook.trim() : '';
 }
@@ -6933,6 +6958,7 @@ async function applyUpdateCode(items, status, opts){
     if(typeof it.newTitle === 'string' && it.newTitle.trim()) patched.title = it.newTitle;
     if(it.en){ const en = normalizeEn(it.en); if(en) patched.en = en; }
     if(it.photos){ const ph = mergeDeliveredPhotos(target.photos, it.photos, it.replacePhotos); if(ph) patched.photos = ph; }
+    applyDeliveredBody(patched, it);
 
     try{
       await saveRecipe(patched);
